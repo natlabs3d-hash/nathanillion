@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nathanillion · how well do you know me?</title>
+<style>
+:root { --ink: #2b1a2f; --paper: #fff1d0; --hot: #b8331d }
+* { margin: 0; box-sizing: border-box }
+[hidden] { display: none !important }
+body { height: 100dvh; overflow: hidden; background: #23122b; color: var(--ink); font: 700 17px/1.45 "Courier New", ui-monospace, monospace }
+canvas { image-rendering: pixelated }
+#scene { position: fixed; inset: 0; width: 100%; height: 100% }
+/* stepped shadow makes a notched pixel frame */
+.card { position: relative; width: min(540px, calc(100% - 40px)); max-height: calc(100dvh - 40px); overflow: auto; margin: 20px auto; background: var(--paper); padding: 18px 22px }
+.frame { filter: drop-shadow(0 8px 0 #2b1a2f66) }
+.card { box-shadow: 0 -6px var(--ink), 0 6px var(--ink), -6px 0 var(--ink), 6px 0 var(--ink); overflow: visible }
+#logo { display: block; max-width: 100%; margin-bottom: 12px }
+h2 { font-size: 25px; line-height: 1.2; margin: 12px 0 }
+p { margin-bottom: 12px }
+input { width: 100%; font: inherit; font-size: 20px; padding: 10px 12px; border: 4px solid var(--ink); border-radius: 0; background: #fff; margin: 4px 0 12px }
+button { font: inherit; color: #fff; background: var(--hot); border: 4px solid var(--ink); border-radius: 0; padding: 9px 18px; cursor: pointer; box-shadow: inset 0 -5px #0004 }
+button:hover { background: #93260f }
+button:active { transform: translateY(3px) }
+:focus-visible { outline: 4px solid #1f5fbf; outline-offset: 2px }
+#time { height: 16px; background: #dcc596; border: 4px solid var(--ink); margin-top: 6px }
+#time i { display: block; height: 100%; background: #e0a043 }
+#time.low i { background: #d8432b }
+#note { min-height: 1.45em; margin: 10px 0 0 }
+#total { font-size: 50px; line-height: 1; outline: none }
+ol { padding-left: 30px; margin-bottom: 14px }
+#where, #mute { position: fixed; bottom: 16px }
+#where { left: 16px; background: var(--ink); color: var(--paper); padding: 6px 12px; font-size: 15px }
+#mute { right: 16px; font-size: 15px }
+@media (max-width: 480px) { #where { bottom: 74px } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<main class="frame"><div class="card">
+  <section id="intro">
+    <h1><canvas id="logo" role="img" aria-label="Nathanillion"></canvas></h1>
+    <p>How well do you know me? Obvious answers only scratch the surface. The less people know it, the deeper you drill.</p>
+    <p id="rules"></p>
+    <button id="start">Start drilling</button>
+    <p style="margin: 14px 0 0; font-size: 14px">An original game about me. Not connected to Krillion.</p>
+  </section>
+  <section id="play" hidden>
+    <div id="count"></div>
+    <div id="time"><i id="bar"></i></div>
+    <h2 id="ask"></h2>
+    <form id="form" autocomplete="off">
+      <label for="answer">Your answer</label>
+      <input id="answer" maxlength="40" spellcheck="false">
+      <button>Drill</button>
+    </form>
+    <p id="note" role="status"></p>
+    <button id="next" hidden style="margin-top: 12px"></button>
+  </section>
+  <section id="done" hidden>
+    <p id="total" tabindex="-1"></p>
+    <p id="verdict"></p>
+    <ol id="log"></ol>
+    <button id="again">Drill again</button>
+  </section>
+</div></main>
+<div id="where" aria-hidden="true"></div>
+<button id="mute"></button>
+
+<script>
+// Answers run from most obvious to least known. "/" separates spellings of one answer.
+// Add the other prompts here; the game adjusts to however many there are.
+const PROMPTS = [
+  ["What do people call me?", "Nathan, Gabriel, Nicdao, Driza, Gab, Gab Gab, Nekdaw, Nat, Nathaniel, Nic, Nick, Dao, Celester"],
+  ["Name something I love", "Camera/Cameras/Cam/Photography, Juno, Juneau Vizcocho/Juneau, Noah, F1/Formula 1/Formula One, Pokemon, Japan, Anime/Animes, One Piece, Black Clover, Romance anime/Romance/Romance animes, 3D printing/3D print/3D prints/3D printer, Sony A7V/A7V/Sony A7 5/A7 5/Sony Alpha 7 V, Sony FX3/FX3, Sex, Fucking"],
+  ["Name one of my hobbies", "Film making/Making films/Filming/Videography, Photography/Taking photos/Taking pictures, 3D printing/3D print/3D prints, Traveling/Travelling/Travel, Robotics/Robots/Building robots, Fucking"],
+  ["Name an anime I've watched", "Black Clover, Dr Stone/Doctor Stone, One Piece, Jujutsu Kaisen/JJK, Blue Box/Ao no Hako, Quintessential Quintuplets/The Quintessential Quintuplets/Quintuplets/Gotoubun no Hanayome/5Toubun no Hanayome, Ramparts of Ice/The Ramparts of Ice/Koori no Jouheki, Demon Slayer/Kimetsu no Yaiba/KNY, Fire Force/Enen no Shouboutai, Chainsaw Man/CSM, Rent a Girlfriend/Rent a GF/Kanojo Okarishimasu"],
+];
+const SECONDS = 25, FULL = 100, FLOOR = 1800; // FLOOR: art pixels from the surface to the core
+// Each rarity: minimum metres, name, banner, drill time (ms), screen shake, bits thrown, their colours
+const TIERS = [
+  { min: 80, name: "Core knowledge", word: "CORE!", ms: 4200, shake: 6, bits: 150, colors: ["#fff1d0", "#ffd66b", "#f28a2e", "#d8432b"] },
+  { min: 50, name: "Rare", word: "RARE!", ms: 3000, shake: 3, bits: 70, colors: ["#8fe0a0", "#3fae6a", "#f2c4e0", "#fff1d0"] },
+  { min: 25, name: "Uncommon", word: "UNCOMMON", ms: 1900, shake: 1, bits: 28, colors: ["#ffd66b", "#e0a043", "#c9653a"] },
+  { min: 0, name: "Obvious", word: "OBVIOUS", ms: 1000, shake: 0, bits: 8, colors: ["#8a5230", "#6b3d22"] },
+];
+const LAYERS = [[0, "Surface"], [4, "What everyone sees"], [450, "What people pick up on"], [900, "What friends know"], [1300, "What close friends know"], [1700, "The core"]];
+
+const $ = id => document.getElementById(id);
+const norm = s => s.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+const listOf = p => p[1].split(",").map(a => a.split("/").map(norm));
+// Typing slips between two words: a missing, extra, wrong or swapped letter counts as one.
+function slips(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, y) => [y]);
+  for (let x = 0; x <= b.length; x++) d[0][x] = x;
+  for (let y = 1; y <= a.length; y++) for (let x = 1; x <= b.length; x++) {
+    d[y][x] = Math.min(d[y - 1][x] + 1, d[y][x - 1] + 1, d[y - 1][x - 1] + (a[y - 1] !== b[x - 1]));
+    if (y > 1 && x > 1 && a[y - 1] === b[x - 2] && a[y - 2] === b[x - 1]) d[y][x] = Math.min(d[y][x], d[y - 2][x - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+const model = w => (w.slice(1).match(/\d.*/) || [""])[0]; // "7v" in sonya7v: a different model is a different answer
+function near(typed, answer) {
+  const allowed = answer.length < 4 ? 0 : answer.length < 8 ? 1 : 2;
+  if (typed[0] !== answer[0] || model(typed) !== model(answer)) return Infinity;
+  const n = slips(typed, answer);
+  return n <= allowed ? n : Infinity;
+}
+// Index of the matching answer, or -1. Exact spelling wins; a typo equally close to two answers matches neither.
+function match(list, text) {
+  const typed = norm(text), exact = list.findIndex(a => a.includes(typed));
+  if (exact >= 0) return exact;
+  const gaps = list.map(a => Math.min(...a.map(w => near(typed, w)))), best = Math.min(...gaps);
+  return best < Infinity && gaps.indexOf(best) === gaps.lastIndexOf(best) ? gaps.indexOf(best) : -1;
+}
+// First answer scores 5 m, last scores 100 m, evenly spaced between.
+const metres = (i, n) => n < 2 ? FULL : Math.round(5 + (FULL - 5) * i / (n - 1));
+const tierOf = m => TIERS.find(t => m >= t.min);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+/* ---------- pixel art ---------- */
+const FONT = {
+  A: "01110 10001 11111 10001 10001", B: "11110 10001 11110 10001 11110", C: "01111 10000 10000 10000 01111",
+  E: "11111 10000 11110 10000 11111", I: "11111 00100 00100 00100 11111", L: "10000 10000 10000 10000 11111",
+  M: "10001 11011 10101 10001 10001", N: "10001 11001 10101 10011 10001", O: "01110 10001 10001 10001 01110",
+  P: "11110 10001 11110 10000 10000", R: "11110 10001 11110 10010 10001", S: "01111 10000 01110 00001 11110",
+  H: "10001 10001 11111 10001 10001", T: "11111 00100 00100 00100 00100",
+  D: "11110 10001 10001 10001 11110", F: "11111 10000 11110 10000 10000", G: "01111 10000 10011 10001 01111", J: "00111 00010 00010 10010 01100",
+  K: "10010 10100 11000 10100 10010", Q: "01110 10001 10101 10010 01101", W: "10001 10001 10101 11011 10001", X: "10001 01010 00100 01010 10001",
+  Y: "10001 01010 00100 00100 00100", Z: "11111 00010 00100 01000 11111", 0: "01110 10011 10101 11001 01110", 1: "00100 01100 00100 00100 01110",
+  2: "11110 00001 01110 10000 11111", 3: "11110 00001 01110 00001 11110", 4: "10010 10010 11111 00010 00010", 5: "11111 10000 11110 00001 11110",
+  6: "01110 10000 11110 10001 01110", 7: "11111 00010 00100 01000 01000", 8: "01110 10001 01110 10001 01110", 9: "01110 10001 01111 00001 01110",
+  U: "10001 10001 10001 10001 01110", V: "10001 10001 10001 01010 00100", "!": "00100 00100 00100 00000 00100",
+};
+const RIG = ["......kkk......", "....kkoookk....", "...koooooook...", "..kokkkkkkkok..", "..kokfffffkok..", "..kokfefefkok..", "..kokfffffkok..",
+  "..kokkkkkkkok..", ".kkoooooooookk.", ".gkoodooodookg.", ".gkkkkkkkkkkkg."];
+const INKS = { k: "#2b1a2f", o: "#f2a63b", f: "#ffe9b8", e: "#2b1a2f", g: "#8d8792", d: "#b8331d", w: "#f3e6cc", s: "#5d3a22", t: "#4fc07a", l: "#b8f0c0", p: "#d98ac0", q: "#f6c9e6", y: "#ffd66b" };
+const FINDS = { // things buried in each layer
+  soil: ["ss..s .ssss s..s.", ".ww. wwww .ww."],
+  sand: ["ww...ww .wwwww. ww...ww", ".www. w...w w.w.w w..ww .w..."],
+  amber: [".oo. oyyo oyyo .oo.", ".o. oyo .o."],
+  moss: ["gg.g .gg. gg.g", ".ll. lttl .ll."],
+  lava: ["d...o .do.. ..dd. .o..d", ".o. oyo .o."],
+  clay: ["..t.. .tlt. ttltt .ttt. ..t.."],
+  deep: ["..p.. .pq.. .pq.p ppqpp ppqpp", ".q. qpq .q."],
+  dark: [".y. yyy .y.", "y"],
+};
+function sprite(g, rows, x, y) {
+  rows.forEach((row, j) => [...row].forEach((c, i) => { if (INKS[c]) { g.fillStyle = INKS[c]; g.fillRect(x + i, y + j, 1, 1); } }));
+}
+function words(g, text, x, y, size, color) {
+  g.fillStyle = color;
+  [...text].forEach((c, n) => FONT[c]?.split(" ").forEach((row, j) => [...row].forEach((b, i) => {
+    if (b === "1") g.fillRect(x + (n * 6 + i) * size, y + j * size, size, size);
+  })));
+}
+function outlined(g, text, x, y, size, color) {
+  for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2], [0, 2]]) words(g, text, x + a, y + b, size, "#2b1a2f");
+  words(g, text, x, y, size, color);
+}
+// Answer in font letters, split over lines that fit the screen
+function wrap(text, width) {
+  const lines = [""];
+  for (const w of text.normalize("NFD").toUpperCase().replace(/[^A-Z0-9! ]/g, "").split(/\s+/)) {
+    const line = (lines.at(-1) + " " + w).trim();
+    if (line.length * 6 <= width || !lines.at(-1)) lines[lines.length - 1] = line; else lines.push(w);
+  }
+  return lines;
+}
+let seed = 7;
+const rand = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+
+const g = $("scene").getContext("2d"), ground = document.createElement("canvas");
+let W, H, surf;
+function paintGround() {
+  const px = Math.max(3, Math.round(Math.max(innerWidth, innerHeight) / 320));
+  W = $("scene").width = Math.ceil(innerWidth / px); H = $("scene").height = Math.ceil(innerHeight / px);
+  surf = Math.round(H * .64); seed = 7;
+  ground.width = W; ground.height = surf + FLOOR + H;
+  const b = ground.getContext("2d"), dot = (c, x, y, w = 1, h = 1) => { b.fillStyle = c; b.fillRect(x, y, w, h); };
+  ["#f9e3b4", "#f7d59b", "#f4c284", "#eeaa70"].forEach((c, i) => dot(c, 0, Math.floor(surf * i / 4), W, surf));
+  for (let x = 0; x < W; x++) { // far hills
+    const far = Math.round(20 + 9 * Math.sin(x * .045) + 4 * Math.sin(x * .13)), near = Math.round(9 + 5 * Math.sin(x * .07 + 2));
+    dot("#cf8463", x, surf - far, 1, far); dot("#a35d52", x, surf - near, 1, near);
+  }
+  const bands = [["#6f8f3a", "#8aad48", 0], ["#8a5230", "#75431f", 4], ["#a65a34", "#8f4a28", 150], ["#c9653a", "#b4552e", 300], ["#e0a043", "#cc8c33", 460], ["#dcc291", "#c7aa74", 630], ["#a8473f", "#933a35", 790],
+    ["#56705a", "#465e4b", 960], ["#6b3357", "#5a2949", 1120], ["#4c2c63", "#3f2354", 1290], ["#3b1f45", "#321939", 1450], ["#23122b", "#5c1f2c", 1610]];
+  for (const [c, speck, top] of bands) for (let x = 0; x < W; x++) {
+    const y = surf + top + (top > 4 ? Math.round(5 * Math.sin(x * .05 + top) + rand() * 2) : 0);
+    dot(c, x, y, 1, ground.height - y);
+    for (let k = 0; k < 14; k++) dot(speck, x, y + 3 + Math.floor(rand() * 180), rand() < .4 ? 2 : 1, 1);
+  }
+  const rx = Math.min(W * .42, 105);
+  ["#d8432b", "#f28a2e", "#ffd66b"].forEach((c, i) => {
+    const r = [1, .74, .46][i];
+    for (let y = -78 * r; y < 78 * r; y += 2) { const w = Math.round(rx * r * Math.sqrt(1 - (y / 78 / r) ** 2) / 2) * 2; dot(c, Math.round(W / 2) - w, Math.round(surf + FLOOR + 50 + y), w * 2, 2); }
+  });
+  for (const [kind, from, to] of [["soil", 14, 290], ["amber", 310, 445], ["sand", 475, 775], ["clay", 805, 945], ["moss", 975, 1105], ["deep", 1135, 1435], ["dark", 1465, 1600], ["lava", 1625, FLOOR + 120]])
+    for (let n = 0; n < W * (to - from) / 1300; n++) {
+      const x = Math.floor(rand() * (W - 8)), y = from + Math.floor(rand() * (to - from)), set = FINDS[kind];
+      if (Math.abs(x + 3 - W / 2) > 14 && Math.hypot((x - W / 2) / rx, (y - FLOOR - 50) / 78) > 1.1) sprite(b, set[Math.floor(rand() * set.length)].split(" "), x, surf + y);
+    }
+}
+
+/* ---------- animation ---------- */
+let depth = 0, trip = null, bits = [], rings = [], banner = null, answer = "", jolt = 0, flash = 0, last = 0, frames = 0;
+function burst(count, colors, power) {
+  if (calm.matches) return;
+  for (let n = 0; n < count; n++) {
+    const a = Math.random() * Math.PI * 2, v = (.3 + Math.random()) * power;
+    bits.push({ x: W / 2, y: depth - 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * .7, life: .5 + Math.random(), size: Math.random() < .3 ? 2 : 1, c: colors[Math.floor(Math.random() * colors.length)] });
+  }
+}
+function drill(tier) {
+  const to = total / (PROMPTS.length * FULL) * FLOOR;
+  trip = { from: depth, to, at: performance.now(), ms: calm.matches ? 1 : tier ? tier.ms : 500, tier };
+}
+function arrive(tier) {
+  if (!tier) return;
+  banner = { word: tier.word, color: tier.colors[0] === "#8a5230" ? "#f3e6cc" : tier.colors[0], at: performance.now() };
+  burst(tier.bits, tier.colors, 20 + tier.bits * .6);
+  if (calm.matches) return;
+  jolt = tier.shake * 1.6;
+  if (tier.min >= 50) rings.push(0);
+  if (tier.min >= 80) { flash = .55; rings.push(-25, -50); }
+}
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; frames++;
+  let moving = false;
+  if (trip) {
+    const t = Math.min(1, (now - trip.at) / trip.ms);
+    moving = t < 1;
+    depth = trip.from + (trip.to - trip.from) * (t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
+    if (trip.tier && moving) {
+      if (Math.random() < .25 + trip.tier.shake * .12) burst(2, trip.tier.colors, 26);
+      jolt = Math.max(jolt, trip.tier.shake * t);
+    }
+    if (!moving) { const { tier } = trip; trip = null; arrive(tier); }
+  }
+  jolt = Math.max(0, jolt - dt * 7); flash = Math.max(0, flash - dt * .7);
+  const wob = () => jolt && !calm.matches ? Math.round((Math.random() - .5) * jolt) : 0;
+  const cam = Math.round(depth), mid = Math.floor(W / 2), sx = wob(), sy = wob();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = "#23122b"; g.fillRect(0, 0, W, H);
+  g.setTransform(1, 0, 0, 1, sx, sy);
+  g.drawImage(ground, 0, -cam);
+  // bored shaft, from the surface down to the rig
+  const tip = surf + 3, top = Math.max(-4, surf - cam);
+  if (cam > 20) for (let y = top; y < tip - 9; y++) {
+    const edge = (y + cam) % 5 === 0 ? 1 : 0;
+    g.fillStyle = "#1d1022"; g.fillRect(mid - 8 - edge, y, 17 + edge * 2, 1);
+  }
+  rings = rings.map(r => r + dt * 130).filter(r => r < W);
+  g.fillStyle = "#ffd66b";
+  for (const r of rings) if (r > 0) for (let a = 0; a < 64; a++) g.fillRect(Math.round(mid + Math.cos(a / 64 * 6.283) * r), Math.round(tip + Math.sin(a / 64 * 6.283) * r), 2, 2);
+  sprite(g, RIG, mid - 7, tip - 21 + (moving && frames % 6 < 3 ? 1 : 0));
+  for (let j = 0; j < 11; j++) { // drill bit, stripes turn while moving
+    const half = Math.round((11 - j) * .55);
+    for (let i = -half; i <= half; i++) { g.fillStyle = (i + j + (moving ? frames >> 1 : 0)) % 4 < 2 ? "#d8432b" : "#f3e6cc"; g.fillRect(mid + i, tip - 10 + j, 1, 1); }
+  }
+  bits = bits.filter(p => (p.life -= dt) > 0);
+  for (const p of bits) { p.vy += 90 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.fillStyle = p.c; g.fillRect(Math.round(p.x), Math.round(surf + p.y - cam), p.size, p.size); }
+  const tag = answer ? wrap(answer, W - 8) : [];
+  tag.forEach((line, n) => outlined(g, line, Math.round(mid - line.length * 3), tip + 6 + n * 8, 1, "#fff1d0"));
+  if (banner) {
+    const age = (now - banner.at) / 1000, size = W > 110 ? 2 : 1, x = Math.round(mid - banner.word.length * 3 * size), y = tip + 10 + Math.max(1, tag.length) * 8 - (calm.matches ? 0 : Math.round(Math.max(0, 8 - age * 40)));
+    outlined(g, banner.word, x, y, size, banner.color);
+  }
+  if (flash) { g.globalAlpha = flash; g.fillStyle = "#fff1d0"; g.fillRect(-9, -9, W + 18, H + 18); g.globalAlpha = 1; }
+  const here = LAYERS.findLast(l => cam >= l[0])[1];
+  if ($("where").textContent !== here) $("where").textContent = here;
+  requestAnimationFrame(frame);
+}
+
+/* ---------- sound, all generated in the browser ---------- */
+let audio, out, muted = localStorage.getItem("core-sample-muted") === "1";
+function wake() {
+  if (!audio) { audio = new AudioContext(); out = audio.createGain(); out.gain.value = muted ? 0 : .5; out.connect(audio.destination); }
+  audio.resume();
+}
+function fade(at, volume, length) {
+  const v = audio.createGain();
+  v.gain.setValueAtTime(volume, at); v.gain.exponentialRampToValueAtTime(.001, at + length);
+  v.connect(out); return v;
+}
+function tone(hz, wait, length, type = "square", volume = .12, slideTo = hz) {
+  if (!audio) return;
+  const at = audio.currentTime + wait, o = audio.createOscillator();
+  o.type = type; o.frequency.setValueAtTime(hz, at); o.frequency.exponentialRampToValueAtTime(slideTo, at + length);
+  o.connect(fade(at, volume, length)); o.start(at); o.stop(at + length);
+}
+function noise(wait, length, volume, from, to) {
+  if (!audio) return;
+  const at = audio.currentTime + wait, s = audio.createBufferSource(), f = audio.createBiquadFilter();
+  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate), data = buffer.getChannelData(0);
+  for (let n = 0, v = 0; n < data.length; n++) { if (n % 6 === 0) v = Math.random() * 2 - 1; data[n] = v; }
+  s.buffer = buffer; f.type = "lowpass"; f.frequency.setValueAtTime(from, at); f.frequency.linearRampToValueAtTime(to, at + length);
+  s.connect(f).connect(fade(at, volume, length)); s.start(at);
+}
+const SOUND = {
+  click: () => tone(330, 0, .06),
+  wrong: () => { tone(150, 0, .12, "sawtooth"); tone(110, .12, .2, "sawtooth"); },
+  tick: () => tone(880, 0, .04, "square", .06),
+  timeout: () => tone(260, 0, .9, "sawtooth", .12, 45),
+  drill(tier) {
+    const s = tier.ms / 1000;
+    noise(0, s, .5, 400, 500 + tier.min * 22);
+    tone(55, 0, s, "sawtooth", .16, 60 + tier.min * 1.6);
+    ({
+      "Obvious": () => tone(120, s, .18, "square", .14, 60),
+      "Uncommon": () => { tone(392, s, .12); tone(587, s + .1, .22); },
+      "Rare": () => { [440, 554, 740, 988].forEach((hz, n) => tone(hz, s + n * .08, .25)); noise(s, .3, .3, 3000, 400); },
+      "Core knowledge": () => {
+        noise(s, 1.4, .8, 1800, 60); tone(90, s, 1.2, "sine", .5, 28);
+        [294, 440, 370, 587, 740, 880, 1175].forEach((hz, n) => { tone(hz, s + .15 + n * .11, .3); tone(hz / 2, s + .15 + n * .11, .3, "triangle", .16); });
+      },
+    })[tier.name]();
+  },
+};
+function drawMute() { $("mute").textContent = muted ? "Sound: off" : "Sound: on"; }
+
+/* ---------- game ---------- */
+let i = 0, total = 0, log = [], clock, ends, beep;
+const show = id => ["intro", "play", "done"].forEach(s => $(s).hidden = s !== id);
+function start() { wake(); SOUND.click(); i = total = 0; log = []; drill(); show("play"); ask(); }
+function ask() {
+  banner = null; answer = ""; if (trip) trip.tier = null; // no late banner over the new prompt
+  $("ask").textContent = PROMPTS[i][0];
+  $("form").reset(); $("form").hidden = false; $("next").hidden = true; $("note").textContent = "";
+  ends = performance.now() + SECONDS * 1000; beep = 6;
+  clearInterval(clock); clock = setInterval(tick, 100); tick();
+  $("answer").focus();
+}
+function tick() {
+  const left = Math.max(0, ends - performance.now()) / 1000, whole = Math.ceil(left);
+  $("count").textContent = `Prompt ${i + 1} of ${PROMPTS.length} · ${total} m deep · ${whole} s`;
+  $("bar").style.width = left / SECONDS * 100 + "%";
+  $("time").className = left <= 5 ? "low" : "";
+  if (whole < beep && whole > 0) { beep = whole; SOUND.tick(); }
+  if (!left) { SOUND.timeout(); burst(20, ["#8d8792", "#5c5662"], 22); settle("No answer", 0, "Time's up. The drill didn't move."); }
+}
+function submit(e) {
+  e.preventDefault();
+  const text = $("answer").value.trim(), list = listOf(PROMPTS[i]);
+  if (!norm(text)) return;
+  const at = match(list, text);
+  if (at < 0) {
+    $("note").textContent = `"${text}" isn't on my list. Try another.`; $("answer").select();
+    SOUND.wrong(); jolt = 3; burst(6, ["#8d8792"], 18);
+    return;
+  }
+  const m = metres(at, list.length), tier = tierOf(m);
+  SOUND.drill(tier);
+  const fixed = !list[at].includes(norm(text)), name = fixed ? PROMPTS[i][1].split(",")[at].split("/")[0].trim() : text;
+  settle(name, m, `${fixed ? `Corrected to "${name}". ` : ""}${tier.name}. ${m} m deeper.`, tier);
+}
+function settle(text, m, message, tier) {
+  clearInterval(clock);
+  total += m; log.push(`${text}: ${m} m`);
+  if (tier) { answer = text; drill(tier); }
+  $("count").textContent = `Prompt ${i + 1} of ${PROMPTS.length} · ${total} m deep`;
+  $("note").textContent = message; $("form").hidden = true;
+  $("next").textContent = i + 1 < PROMPTS.length ? "Next prompt" : "See result";
+  $("next").hidden = false; $("next").focus();
+}
+function next() {
+  SOUND.click();
+  if (++i < PROMPTS.length) return ask();
+  const share = total / (PROMPTS.length * FULL);
+  $("total").textContent = total + " m";
+  $("verdict").textContent = share >= .95 ? "You reached the core. You really know me." : share >= .6 ? "Close friend depth." : share >= .25 ? "You know more than most people." : "You're still near the surface.";
+  $("log").replaceChildren(...log.map(t => Object.assign(document.createElement("li"), { textContent: t })));
+  show("done"); $("total").focus();
+}
+$("rules").textContent = `${PROMPTS.length} prompt${PROMPTS.length > 1 ? "s" : ""}, ${SECONDS} seconds${PROMPTS.length > 1 ? " each" : ""}. Only one answer counts per prompt.`;
+$("start").onclick = $("again").onclick = start;
+$("form").onsubmit = submit;
+$("next").onclick = next;
+$("mute").onclick = () => { muted = !muted; localStorage.setItem("core-sample-muted", muted ? "1" : "0"); wake(); out.gain.value = muted ? 0 : .5; drawMute(); SOUND.click(); };
+onresize = paintGround;
+
+const logo = $("logo"), lg = logo.getContext("2d");
+logo.width = 73; logo.height = 8; logo.style.width = "438px";
+words(lg, "NATHANILLION", 1, 2, 1, "#2b1a2f"); words(lg, "NATHANILLION", 0, 1, 1, "#d8432b");
+drawMute(); paintGround(); requestAnimationFrame(frame);
+
+// Self-check: open index.html#test and read the console.
+if (location.hash === "#test") {
+  for (const p of PROMPTS) {
+    const all = listOf(p).flat();
+    console.assert(all.every(Boolean) && new Set(all).size === all.length, "blank or repeated answer:", p[0]);
+  }
+  const finds = (n, text) => { const at = match(listOf(PROMPTS[n]), text); return at < 0 ? "" : PROMPTS[n][1].split(",")[at].split("/")[0].trim(); };
+  for (const [n, typed, want] of [[0, "Nathen", "Nathan"], [0, "Gabreil", "Gabriel"], [0, "Nathanial", "Nathaniel"], [0, "Celestre", "Celester"], [0, "Nat", "Nat"], [0, "Nik", "Nick"], [0, "Bob", ""], [0, "Kick", ""],
+    [1, "camra", "Camera"], [1, "photografy", "Camera"], [1, "pokeman", "Pokemon"], [1, "one peice", "One Piece"], [1, "blck clovr", "Black Clover"], [1, "3d pritning", "3D printing"], [1, "sonny a7v", "Sony A7V"],
+    [1, "sony a7iv", ""], [1, "sony fx6", ""], [1, "formula 2", ""], [1, "canada", ""], [1, "animal", ""],
+    [2, "filmaking", "Film making"], [2, "travling", "Traveling"], [2, "robotic", "Robotics"], [2, "fishing", ""], [2, "painting", ""], [2, "reading", ""],
+    [3, "jujitsu kaisen", "Jujutsu Kaisen"], [3, "chainsawman", "Chainsaw Man"], [3, "quintesential quintuplets", "Quintessential Quintuplets"], [3, "demon slayr", "Demon Slayer"], [3, "blue lock", ""], [3, "fire punch", ""], [3, "naruto", ""]])
+    console.assert(finds(n, typed) === want, "spelling:", typed, "gave", finds(n, typed));
+  for (const p of PROMPTS) listOf(p).forEach((a, at) => a.forEach(w => console.assert(match(listOf(p), w) === at, "exact:", w)));
+  console.assert(metres(0, 12) === 5 && metres(11, 12) === 100, "scoring");
+  console.assert([5, 25, 50, 80].map(m => tierOf(m).name).join() === "Obvious,Uncommon,Rare,Core knowledge", "rarity");
+  console.assert(TIERS.every(t => [...t.word].every(c => FONT[c])) && [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!"].every(c => FONT[c]) && RIG.every(r => r.length === 15), "art");
+  console.log("self-check finished");
+}
+</script>
+</body>
+</html>

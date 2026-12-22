@@ -75,7 +75,7 @@ const PROMPTS = [
   ["What do people call me?", "Nathan, Gabriel, Nicdao, Driza, Gab, Gab Gab, Nekdaw, Nat, Nathaniel, Nic, Nick, Dao, Celester"],
   ["Name something I love", "Camera/Cameras/Cam/Photography, Juno, Juneau Vizcocho/Juneau, Noah, F1/Formula 1/Formula One, Pokemon, Japan, Anime/Animes, One Piece, Black Clover, Romance anime/Romance/Romance animes, 3D printing/3D print/3D prints/3D printer, Sony A7V/A7V/Sony A7 5/A7 5/Sony Alpha 7 V, Sony FX3/FX3, Sex, Fucking"],
   ["Name one of my hobbies", "Film making/Making films/Filming/Videography, Photography/Taking photos/Taking pictures, 3D printing/3D print/3D prints, Traveling/Travelling/Travel, Robotics/Robots/Building robots, Fucking"],
-  ["Name an anime I've watched", "Black Clover, Dr Stone/Doctor Stone, One Piece, Jujutsu Kaisen/JJK, Blue Box/Ao no Hako, Quintessential Quintuplets/The Quintessential Quintuplets/Quintuplets/Gotoubun no Hanayome/5Toubun no Hanayome, Ramparts of Ice/The Ramparts of Ice/Koori no Jouheki, Demon Slayer/Kimetsu no Yaiba/KNY, Fire Force/Enen no Shouboutai, Chainsaw Man/CSM, Rent a Girlfriend/Rent a GF/Kanojo Okarishimasu"],
+  ["Name an anime I've watched", "Black Clover, Dr Stone/Doctor Stone, One Piece, Jujutsu Kaisen/JJK, Blue Box/Ao no Hako, Quintessential Quintuplets/The Quintessential Quintuplets/Quintuplets/Gotoubun no Hanayome/5Toubun no Hanayome, Ramparts of Ice/The Ramparts of Ice/Koori no Jouheki, Demon Slayer/Kimetsu no Yaiba/KNY, Fire Force/Enen no Shouboutai, Chainsaw Man/CSM, Rent a Girlfriend/Rent a GF/Kanojo Okarishimasu, Hunter x Hunter/HxH/Hunter Hunter, Spy x Family/Spy Family/SxF"],
 ];
 const SECONDS = 25, FULL = 100, FLOOR = 1800; // FLOOR: art pixels from the surface to the core
 // Each rarity: minimum metres, name, banner, drill time (ms), screen shake, bits thrown, their colours
@@ -396,7 +396,7 @@ if (location.hash === "#test") {
     [1, "camra", "Camera"], [1, "photografy", "Camera"], [1, "pokeman", "Pokemon"], [1, "one peice", "One Piece"], [1, "blck clovr", "Black Clover"], [1, "3d pritning", "3D printing"], [1, "sonny a7v", "Sony A7V"],
     [1, "sony a7iv", ""], [1, "sony fx6", ""], [1, "formula 2", ""], [1, "canada", ""], [1, "animal", ""],
     [2, "filmaking", "Film making"], [2, "travling", "Traveling"], [2, "robotic", "Robotics"], [2, "fishing", ""], [2, "painting", ""], [2, "reading", ""],
-    [3, "jujitsu kaisen", "Jujutsu Kaisen"], [3, "chainsawman", "Chainsaw Man"], [3, "quintesential quintuplets", "Quintessential Quintuplets"], [3, "demon slayr", "Demon Slayer"], [3, "blue lock", ""], [3, "fire punch", ""], [3, "naruto", ""]])
+    [3, "jujitsu kaisen", "Jujutsu Kaisen"], [3, "chainsawman", "Chainsaw Man"], [3, "quintesential quintuplets", "Quintessential Quintuplets"], [3, "demon slayr", "Demon Slayer"], [3, "blue lock", ""], [3, "fire punch", ""], [3, "naruto", ""], [3, "huner x hunter", "Hunter x Hunter"], [3, "spy x famly", "Spy x Family"]])
     console.assert(finds(n, typed) === want, "spelling:", typed, "gave", finds(n, typed));
   for (const p of PROMPTS) listOf(p).forEach((a, at) => a.forEach(w => console.assert(match(listOf(p), w) === at, "exact:", w)));
   console.assert(metres(0, 12) === 5 && metres(11, 12) === 100, "scoring");
